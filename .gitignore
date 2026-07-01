@@ -1,0 +1,8 @@
+node_modules/
+dist/
+docs/
+*.log
+
+# 세션/토큰 관련 - 절대 커밋 금지
+*.session.json
+.triple-mcp/
