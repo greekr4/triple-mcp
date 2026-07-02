@@ -45,7 +45,8 @@ function parseSetCookie(setCookieHeaders: string[], session: Session): Session {
 async function request<T>(
   method: string,
   path: string,
-  opts: { query?: Record<string, string | number>; body?: unknown } = {}
+  opts: { query?: Record<string, string | number>; body?: unknown } = {},
+  isRetry = false
 ): Promise<T> {
   const session = requireSession();
   const url = new URL(API_BASE + path);
@@ -64,11 +65,19 @@ async function request<T>(
   });
 
   const setCookies = res.headers.getSetCookie?.() ?? [];
+  let rotated = false;
   if (setCookies.length > 0) {
-    saveSession(parseSetCookie(setCookies, session));
+    const updated = parseSetCookie(setCookies, session);
+    rotated = updated.tpSe !== session.tpSe || updated.tpTk !== session.tpTk;
+    saveSession(updated);
   }
 
   if (res.status === 401) {
+    // TP_TK(리프레시 토큰)가 살아있으면 401 응답에도 서버가 Set-Cookie로 새 TP_SE를 내려주는 경우가 있다.
+    // 그 갱신된 세션으로 한 번만 재시도하고, 그래도 401이면 진짜 재로그인이 필요한 것으로 본다.
+    if (!isRetry && rotated) {
+      return request<T>(method, path, opts, true);
+    }
     throw new SessionExpiredError("세션이 만료됐습니다 (401). login 툴을 다시 실행하세요.");
   }
   if (!res.ok) {
@@ -90,6 +99,18 @@ export interface Trip {
 
 export function listTrips(): Promise<{ data: Trip[] }> {
   return request("GET", "/trips", { query: { page_idx: 0, page_size: 50 } });
+}
+
+// 지역명 -> geotagId 자동 검색 엔드포인트를 아직 못 찾아서, 호출하는 쪽이 geotagId를 직접 알아야 한다.
+export function createTrip(startDate: string, endDate: string, geotagId: string): Promise<Trip> {
+  return request("POST", "/trips", {
+    body: {
+      startDate,
+      endDate,
+      timezone: "Asia/Seoul",
+      geotags: [{ id: geotagId, type: "triple-region" }],
+    },
+  });
 }
 
 export interface SearchResultItem {
@@ -116,6 +137,21 @@ export function getTripPlans(tripId: number): Promise<{ plans: PlanItem[] }> {
   return request("GET", `/trips/${tripId}/plans`);
 }
 
+export function updateTripSchedule(tripId: number, startDate: string, endDate: string, geotagId: string): Promise<Trip> {
+  return request("PUT", `/trips/${tripId}/schedule`, {
+    body: {
+      startDate,
+      endDate,
+      timezone: "Asia/Seoul",
+      geotags: [{ id: geotagId, type: "triple-region" }],
+    },
+  });
+}
+
+export function deleteTrip(tripId: number): Promise<void> {
+  return request("DELETE", `/trips/${tripId}`);
+}
+
 export interface AddedPlan {
   id: number;
   type: string;
@@ -131,6 +167,22 @@ function acquireEditPermission(tripId: number): Promise<void> {
 export async function addPlaceToDay(tripId: number, day: number, contentId: string): Promise<AddedPlan[]> {
   await acquireEditPermission(tripId);
   return request("POST", `/trips/${tripId}/days/${day}`, { body: { pois: [{ contentId }] } });
+}
+
+export interface CustomPlace {
+  name: string;
+  lat: number;
+  lon: number;
+  address: string;
+  type: string;
+}
+
+// 트리플 DB에 없는 장소를 좌표/주소로 직접 등록한다 (검색으로 못 찾을 때).
+export async function addCustomPlaceToDay(tripId: number, day: number, place: CustomPlace): Promise<AddedPlan> {
+  await acquireEditPermission(tripId);
+  return request("POST", `/trips/${tripId}/days/${day}/custom_poi`, {
+    body: { customPoiRequest: { ...place, isBookmarked: true, hasCategory: false } },
+  });
 }
 
 export async function addMemoToDay(tripId: number, day: number, memo: string): Promise<AddedPlan> {
@@ -149,6 +201,8 @@ export async function setTripTitle(tripId: number, title: string): Promise<unkno
 }
 
 // 전용 DELETE 엔드포인트가 없음 — 남길 항목 전체를 순서대로 다시 PUT하는 방식으로 삭제를 구현한다.
+// orderIds에서만 빼고 deleteIds를 비워 보내면 서버가 삭제로 처리하지 않고 목록 끝에 다시 붙이는 것으로 관찰됨 —
+// deleteIds에 실제 대상 planId를 채워야 삭제가 반영된다.
 export async function deletePlanItem(tripId: number, planId: number): Promise<void> {
   await acquireEditPermission(tripId);
   const { plans } = await getTripPlans(tripId);
@@ -157,7 +211,7 @@ export async function deletePlanItem(tripId: number, planId: number): Promise<vo
     body: {
       days: remaining.map((p) => p.day),
       orderIds: remaining.map((p) => p.id),
-      deleteIds: [],
+      deleteIds: [planId],
     },
   });
 }
