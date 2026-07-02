@@ -48,6 +48,52 @@ server.registerTool(
 );
 
 server.registerTool(
+  "create_trip",
+  {
+    description:
+      "새 여행을 생성합니다. 지역명을 geotagId로 자동 변환하는 검색 API를 아직 못 찾아서, geotagId를 직접 알아야 호출 가능합니다 (find_trip으로 기존 여행에서 geotagId를 참고하거나, 사용자에게 물어보세요).",
+    inputSchema: {
+      startDate: z.string().describe("YYYY-MM-DD"),
+      endDate: z.string().describe("YYYY-MM-DD"),
+      geotagId: z.string(),
+    },
+  },
+  async ({ startDate, endDate, geotagId }) => {
+    const trip = await client.createTrip(startDate, endDate, geotagId);
+    return ok({ tripId: trip.id });
+  }
+);
+
+server.registerTool(
+  "update_trip_schedule",
+  {
+    description: "여행의 기간(날짜)/지역을 수정합니다.",
+    inputSchema: {
+      tripId: z.number(),
+      startDate: z.string().describe("YYYY-MM-DD"),
+      endDate: z.string().describe("YYYY-MM-DD"),
+      geotagId: z.string(),
+    },
+  },
+  async ({ tripId, startDate, endDate, geotagId }) => {
+    await client.updateTripSchedule(tripId, startDate, endDate, geotagId);
+    return ok({ status: "일정 수정 완료" });
+  }
+);
+
+server.registerTool(
+  "delete_trip",
+  {
+    description: "여행을 통째로 삭제합니다. 되돌릴 수 없으니 신중하게 사용하세요.",
+    inputSchema: { tripId: z.number() },
+  },
+  async ({ tripId }) => {
+    await client.deleteTrip(tripId);
+    return ok({ status: "여행 삭제 완료" });
+  }
+);
+
+server.registerTool(
   "search_place",
   {
     description: "여행지 콘텐츠(맛집/명소/호텔)를 키워드로 검색해서 contentId 후보를 찾습니다.",
@@ -91,6 +137,27 @@ server.registerTool(
   async ({ tripId, day, contentId }) => {
     const added = await client.addPlaceToDay(tripId, day, contentId);
     return ok({ planId: added[0]?.id, day: added[0]?.day });
+  }
+);
+
+server.registerTool(
+  "add_custom_place_to_day",
+  {
+    description:
+      "search_place로 안 찾아지는, 트리플 DB에 없는 장소를 좌표/주소로 직접 등록해서 특정 일차에 추가합니다.",
+    inputSchema: {
+      tripId: z.number(),
+      day: z.number(),
+      name: z.string(),
+      lat: z.number(),
+      lon: z.number(),
+      address: z.string(),
+      type: z.string().describe("예: attraction, restaurant, hotel"),
+    },
+  },
+  async ({ tripId, day, name, lat, lon, address, type }) => {
+    const added = await client.addCustomPlaceToDay(tripId, day, { name, lat, lon, address, type });
+    return ok({ planId: added.id, day: added.day });
   }
 );
 
