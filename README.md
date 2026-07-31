@@ -4,11 +4,22 @@
 
 여행 목록 조회, 일정(장소·메모) 추가/삭제/이동, 시간 설정, 제목 변경 등을 지원한다.
 
-## 설치
+> **macOS 전용** — 로그인이 크롬 쿠키 복호화(macOS Keychain) 기반이다.
+
+## Claude 플러그인으로 설치 (권장)
+
+```
+/plugin marketplace add greekr4/triple-mcp
+/plugin install triple-mcp@greekr4-marketplace
+```
+
+번들된 `server.mjs`가 그대로 실행되므로 별도 빌드가 필요 없다.
+
+## 직접 빌드 (개발용)
 
 ```bash
 npm install
-npm run build
+npm run bundle   # tsc + esbuild → server.mjs (단일 파일)
 ```
 
 ## 로그인

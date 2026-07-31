@@ -1,0 +1,14 @@
+{
+  "name": "greekr4-marketplace",
+  "owner": {
+    "name": "greekr4"
+  },
+  "plugins": [
+    {
+      "name": "triple-mcp",
+      "source": "./",
+      "description": "트리플 여행 일정 MCP (macOS 전용). 크롬 로그인 세션으로 여행 일정 조회·추가·수정.",
+      "version": "0.1.0"
+    }
+  ]
+}

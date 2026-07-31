@@ -1,0 +1,17 @@
+{
+  "name": "triple-mcp",
+  "version": "0.1.0",
+  "description": "트리플(triple.guide) 여행 일정을 Claude에서 조회·편집하는 MCP 서버. macOS 전용 (크롬 쿠키 기반 로그인, 세션 자동 갱신).",
+  "author": {
+    "name": "greekr4"
+  },
+  "repository": "https://github.com/greekr4/triple-mcp",
+  "license": "MIT",
+  "keywords": ["triple", "travel", "trip", "mcp", "korea"],
+  "mcpServers": {
+    "triple-mcp": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server.mjs"]
+    }
+  }
+}

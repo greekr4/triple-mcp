@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "bundle": "tsc && esbuild dist/index.js --bundle --platform=node --format=esm --outfile=server.mjs",
     "start": "node dist/index.js"
   },
   "dependencies": {
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.1",
     "typescript": "^5.7.2"
   }
 }
