@@ -4,18 +4,19 @@
   "private": true,
   "type": "module",
   "bin": {
-    "triple-mcp": "./dist/index.js"
+    "triple-mcp": "./server.mjs"
   },
+  "files": [
+    "server.mjs"
+  ],
   "scripts": {
     "build": "tsc",
-    "bundle": "tsc && esbuild dist/index.js --bundle --platform=node --format=esm --outfile=server.mjs",
-    "start": "node dist/index.js"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "zod": "^3.23.8"
+    "bundle": "tsc && esbuild dist/index.js --bundle --platform=node --format=esm --outfile=server.mjs --banner:js='#!/usr/bin/env node' && chmod +x server.mjs",
+    "start": "node server.mjs"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.23.8",
     "@types/node": "^22.10.0",
     "esbuild": "^0.28.1",
     "typescript": "^5.7.2"

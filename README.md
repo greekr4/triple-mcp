@@ -17,21 +17,13 @@
 
 ### Codex CLI
 
-레포를 받은 뒤:
-
 ```
-git clone https://github.com/greekr4/triple-mcp ~/triple-mcp
+codex mcp add triple-mcp -- npx -y github:greekr4/triple-mcp
 ```
 
-`~/.codex/config.toml`에 추가:
+깃허브에서 번들된 `server.mjs`를 바로 실행하므로 clone·빌드가 필요 없다.
 
-```toml
-[mcp_servers.triple-mcp]
-command = "node"
-args = ["/Users/본인이름/triple-mcp/server.mjs"]
-```
-
-둘 다 번들된 `server.mjs`를 실행하므로 별도 설치·빌드가 필요 없다.
+둘 다 별도 설치·빌드 없이 동작한다.
 
 ## 로그인
 
