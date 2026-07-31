@@ -1,51 +1,47 @@
 # triple-mcp
 
-트리플([triple.guide](https://triple.guide)) 여행 일정을 Claude에서 조회·편집하는 MCP 서버.
+트리플([triple.guide](https://triple.guide)) 여행 일정을 조회·편집하는 MCP 서버.
 
 여행 목록 조회, 일정(장소·메모) 추가/삭제/이동, 시간 설정, 제목 변경 등을 지원한다.
 
 > **macOS 전용** — 로그인이 크롬 쿠키 복호화(macOS Keychain) 기반이다.
 
-## Claude 플러그인으로 설치 (권장)
+## 설치
+
+### Claude Code (플러그인)
 
 ```
 /plugin marketplace add greekr4/triple-mcp
 /plugin install triple-mcp@greekr4-marketplace
 ```
 
-번들된 `server.mjs`가 그대로 실행되므로 별도 빌드가 필요 없다.
+### Codex CLI
 
-## 직접 빌드 (개발용)
+레포를 받은 뒤:
 
-```bash
-npm install
-npm run bundle   # tsc + esbuild → server.mjs (단일 파일)
 ```
+git clone https://github.com/greekr4/triple-mcp ~/triple-mcp
+```
+
+`~/.codex/config.toml`에 추가:
+
+```toml
+[mcp_servers.triple-mcp]
+command = "node"
+args = ["/Users/본인이름/triple-mcp/server.mjs"]
+```
+
+둘 다 번들된 `server.mjs`를 실행하므로 별도 설치·빌드가 필요 없다.
 
 ## 로그인
 
-**크롬(Chrome)에 로그인된 트리플 세션 쿠키를 복호화해** 사용한다. (macOS 전용)
+**크롬(Chrome)에 로그인된 트리플 세션 쿠키를 복호화해** 사용한다.
 
 1. 크롬으로 https://triple.guide/login 에 접속해 로그인한다.
-2. Claude에서 `login` 툴을 실행한다.
+2. `login` 툴을 실행한다.
 3. 첫 실행 시 `Chrome Safe Storage` 키체인 접근 팝업이 뜨면 **"항상 허용"** 을 누른다.
 
 세션은 `~/.triple-mcp/session.json`에 저장된다.
-
-## MCP 등록
-
-Claude Code 설정에 추가:
-
-```json
-{
-  "mcpServers": {
-    "triple-mcp": {
-      "command": "node",
-      "args": ["/절대경로/triple-mcp/dist/index.js"]
-    }
-  }
-}
-```
 
 ## 툴
 
