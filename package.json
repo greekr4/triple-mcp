@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "bundle": "tsc && esbuild dist/index.js --bundle --platform=node --format=esm --outfile=server.mjs --banner:js='#!/usr/bin/env node' && chmod +x server.mjs",
+    "bundle": "tsc && esbuild dist/index.js --bundle --platform=node --format=esm --outfile=server.mjs && chmod +x server.mjs",
     "start": "node server.mjs"
   },
   "devDependencies": {
