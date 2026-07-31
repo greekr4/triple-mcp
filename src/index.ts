@@ -15,7 +15,9 @@ server.registerTool(
   "login",
   {
     description:
-      "브라우저를 열어 트리플(NOL 통합) 로그인을 진행합니다. 사용자가 직접 카카오/네이버/구글/애플 중 하나로 로그인해야 합니다.",
+      "사용자가 자기 크롬(Chrome)에서 https://triple.guide/login 에 직접 로그인해 둔 상태를 읽어 세션을 저장합니다. " +
+      "크롬에 저장된 트리플 쿠키를 복호화하는 방식이라, 먼저 크롬으로 로그인해달라고 사용자에게 요청하세요. " +
+      "(첫 실행 시 'Chrome Safe Storage' 키체인 접근 허용 팝업이 뜹니다.)",
     inputSchema: {},
   },
   async () => {

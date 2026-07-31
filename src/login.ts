@@ -1,53 +1,53 @@
-import { chromium } from "playwright";
+import { extractTripleCookies } from "./chromeCookies.js";
 import { saveSession } from "./session.js";
 
-const LOGIN_URL =
-  "https://triple.guide/login?returnUrl=https%3A%2F%2Ftriple.guide%2Fintro%23open.side-menu";
-const POLL_INTERVAL_MS = 2000;
-const TIMEOUT_MS = 5 * 60 * 1000;
+const REQUIRED_COOKIES = ["TP_SE", "TP_TK", "x-triple-web-device-id"];
 
-export async function login(): Promise<{ uid: string }> {
-  const browser = await chromium.launch({ headless: false });
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto(LOGIN_URL);
-
-  const deadline = Date.now() + TIMEOUT_MS;
-  let tpSe: string | undefined;
-  let tpTk: string | undefined;
-  let deviceId: string | undefined;
-
-  while (Date.now() < deadline) {
-    const cookies = await context.cookies();
-    tpSe = cookies.find((c) => c.name === "TP_SE" && c.domain.includes("triple.guide"))?.value;
-    tpTk = cookies.find((c) => c.name === "TP_TK" && c.domain.includes("triple.guide"))?.value;
-    deviceId = cookies.find((c) => c.name === "x-triple-web-device-id")?.value;
-    if (tpSe && tpTk && deviceId) break;
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+export class LoginRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LoginRequiredError";
   }
+}
+
+// 사용자가 자기 크롬에서 직접 triple.guide에 로그인해 둔 상태를 전제로,
+// 크롬 쿠키를 복호화해 세션으로 저장한다 (Playwright 브라우저를 따로 띄우지 않음).
+export async function login(): Promise<{ uid: string }> {
+  const cookies = extractTripleCookies(REQUIRED_COOKIES);
+  const tpSe = cookies["TP_SE"];
+  const tpTk = cookies["TP_TK"];
+  const deviceId = cookies["x-triple-web-device-id"];
 
   if (!tpSe || !tpTk || !deviceId) {
-    await browser.close();
-    throw new Error("로그인 대기 시간(5분) 초과. login 툴을 다시 실행하세요.");
+    throw new LoginRequiredError(
+      [
+        "크롬(Chrome)에서 트리플 로그인이 확인되지 않습니다.",
+        "1. 크롬으로 https://triple.guide/login 에 접속해 카카오/네이버/구글/애플 중 하나로 로그인하세요.",
+        "2. 로그인한 뒤 login 툴을 다시 실행하세요.",
+        "(첫 실행 시 'Chrome Safe Storage' 키체인 접근 팝업이 뜨면 '항상 허용'을 눌러주세요.)",
+      ].join("\n")
+    );
   }
 
-  const cookies = await context.cookies();
-  const tpSeCookie = cookies.find((c) => c.name === "TP_SE")!;
-  const tpTkCookie = cookies.find((c) => c.name === "TP_TK")!;
-
+  // 크롬 쿠키에 만료값이 없으면(세션 쿠키) 30분 뒤로 잡아둔다 — client가 재로그인을 유도할 수 있게.
+  const fallback = Math.floor(Date.now() / 1000) + 1800;
   saveSession({
-    tpSe,
-    tpTk,
-    deviceId,
-    tpSeExpiresAt: tpSeCookie.expires,
-    tpTkExpiresAt: tpTkCookie.expires,
+    tpSe: tpSe.value,
+    tpTk: tpTk.value,
+    deviceId: deviceId.value,
+    tpSeExpiresAt: tpSe.expiresAt > 0 ? tpSe.expiresAt : fallback,
+    tpTkExpiresAt: tpTk.expiresAt > 0 ? tpTk.expiresAt : fallback,
   });
 
   const res = await fetch("https://api.triple.titicaca-corp.com/users/me", {
-    headers: { "tp_se": tpSe, "x-soto-device-id": deviceId, "x-triple-api": "240" },
+    headers: { "tp_se": tpSe.value, "x-soto-device-id": deviceId.value, "x-triple-api": "240" },
   });
+  if (!res.ok) {
+    throw new LoginRequiredError(
+      `크롬에서 쿠키는 찾았지만 트리플 인증에 실패했습니다 (${res.status}). ` +
+        "크롬에서 로그아웃됐거나 세션이 만료됐을 수 있으니, 다시 로그인한 뒤 login을 실행하세요."
+    );
+  }
   const me = (await res.json()) as { uid: string };
-
-  await browser.close();
   return { uid: me.uid };
 }
