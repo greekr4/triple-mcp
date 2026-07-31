@@ -1,8 +1,16 @@
-import { loadSession, saveSession, isRefreshTokenExpired, type Session } from "./session.js";
+import {
+  loadSession,
+  saveSession,
+  isAccessTokenExpired,
+  isRefreshTokenExpired,
+  type Session,
+} from "./session.js";
 
 // triple.guide/api/*는 api.triple.titicaca-corp.com을 그대로 미러링하는 웹 BFF다.
-// 쿠키(TP_SE/TP_TK) 기반이라, TP_TK만 살아있으면 서버가 요청마다 TP_SE를 알아서 갱신해 Set-Cookie로 내려준다.
+// 일반 API 요청은 TP_SE를 갱신해주지 않는다. 갱신은 전용 엔드포인트 POST /users/web-session/token으로만 되며,
+// TP_TK가 살아있으면 새 TP_SE(30분)와 새 TP_TK(10일 슬라이딩)를 Set-Cookie로 내려준다.
 const API_BASE = "https://triple.guide/api";
+const REFRESH_PATH = "/users/web-session/token";
 
 export class SessionExpiredError extends Error {
   constructor(message: string) {
@@ -30,15 +38,40 @@ function parseSetCookie(setCookieHeaders: string[], session: Session): Session {
     const name = pair.slice(0, eq);
     const value = pair.slice(eq + 1);
     if (name !== "TP_SE" && name !== "TP_TK") continue;
+    // 갱신 응답은 삭제용 빈 쿠키(Max-Age=0)를 먼저 보내고 새 값을 뒤에 보낸다. 빈 값은 무시한다.
+    if (!value) continue;
 
+    const maxAgeAttr = attrs.find((a) => a.toLowerCase().startsWith("max-age="));
     const expiresAttr = attrs.find((a) => a.toLowerCase().startsWith("expires="));
-    const expiresAt = expiresAttr
-      ? new Date(expiresAttr.slice("expires=".length)).getTime() / 1000
-      : Date.now() / 1000 + 3600;
+    const expiresAt = maxAgeAttr
+      ? Date.now() / 1000 + Number(maxAgeAttr.slice("max-age=".length))
+      : expiresAttr
+        ? new Date(expiresAttr.slice("expires=".length)).getTime() / 1000
+        : Date.now() / 1000 + 3600;
 
     if (name === "TP_SE") updated = { ...updated, tpSe: value, tpSeExpiresAt: expiresAt };
     if (name === "TP_TK") updated = { ...updated, tpTk: value, tpTkExpiresAt: expiresAt };
   }
+  return updated;
+}
+
+// 전용 갱신 엔드포인트로 새 TP_SE/TP_TK를 발급받아 저장한다.
+// TP_TK가 죽었으면(또는 서버가 거부하면) 재로그인이 필요하다.
+async function refreshSession(session: Session): Promise<Session> {
+  const res = await fetch(API_BASE + REFRESH_PATH, {
+    method: "POST",
+    headers: {
+      "cookie": `TP_SE=${session.tpSe}; TP_TK=${session.tpTk}; x-triple-web-device-id=${session.deviceId}`,
+      "content-type": "application/json",
+      "accept": "*/*",
+    },
+  });
+  const setCookies = res.headers.getSetCookie?.() ?? [];
+  if (!res.ok || setCookies.length === 0) {
+    throw new SessionExpiredError("세션 갱신에 실패했습니다. login 툴을 다시 실행하세요.");
+  }
+  const updated = parseSetCookie(setCookies, session);
+  saveSession(updated);
   return updated;
 }
 
@@ -48,7 +81,12 @@ async function request<T>(
   opts: { query?: Record<string, string | number>; body?: unknown } = {},
   isRetry = false
 ): Promise<T> {
-  const session = requireSession();
+  let session = requireSession();
+  // TP_SE가 만료됐거나 임박(60초)했으면 요청 전에 미리 갱신한다.
+  if (isAccessTokenExpired(session)) {
+    session = await refreshSession(session);
+  }
+
   const url = new URL(API_BASE + path);
   if (opts.query) {
     for (const [k, v] of Object.entries(opts.query)) url.searchParams.set(k, String(v));
@@ -64,18 +102,10 @@ async function request<T>(
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
 
-  const setCookies = res.headers.getSetCookie?.() ?? [];
-  let rotated = false;
-  if (setCookies.length > 0) {
-    const updated = parseSetCookie(setCookies, session);
-    rotated = updated.tpSe !== session.tpSe || updated.tpTk !== session.tpTk;
-    saveSession(updated);
-  }
-
   if (res.status === 401) {
-    // TP_TK(리프레시 토큰)가 살아있으면 401 응답에도 서버가 Set-Cookie로 새 TP_SE를 내려주는 경우가 있다.
-    // 그 갱신된 세션으로 한 번만 재시도하고, 그래도 401이면 진짜 재로그인이 필요한 것으로 본다.
-    if (!isRetry && rotated) {
+    // 예상보다 일찍 만료된 경우: 한 번 갱신해서 재시도하고, 그래도 401이면 재로그인이 필요한 것으로 본다.
+    if (!isRetry) {
+      await refreshSession(session);
       return request<T>(method, path, opts, true);
     }
     throw new SessionExpiredError("세션이 만료됐습니다 (401). login 툴을 다시 실행하세요.");

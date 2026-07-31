@@ -24,8 +24,11 @@ export function saveSession(session: Session): void {
   chmodSync(SESSION_FILE, 0o600);
 }
 
+// 만료 60초 전부터 만료로 간주해 요청 직전에 미리 갱신되도록 한다.
+const EXPIRY_SKEW_SEC = 60;
+
 export function isAccessTokenExpired(session: Session): boolean {
-  return Date.now() / 1000 >= session.tpSeExpiresAt;
+  return Date.now() / 1000 >= session.tpSeExpiresAt - EXPIRY_SKEW_SEC;
 }
 
 export function isRefreshTokenExpired(session: Session): boolean {
