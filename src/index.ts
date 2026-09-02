@@ -5,6 +5,12 @@ import { z } from "zod";
 import * as client from "./client.js";
 import { login } from "./login.js";
 
+if (process.argv.includes("--keepalive")) {
+  const { tpTkExpiresAt } = await client.keepalive();
+  console.log(`세션 갱신 완료 — TP_TK 만료: ${new Date(tpTkExpiresAt * 1000).toLocaleString("ko-KR")}`);
+  process.exit(0);
+}
+
 const server = new McpServer({ name: "triple-mcp", version: "0.1.0" });
 
 function ok(data: unknown) {

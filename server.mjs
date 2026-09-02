@@ -21010,7 +21010,7 @@ var EMPTY_COMPLETION_RESULT = {
 };
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
-import process from "node:process";
+import process2 from "node:process";
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
 var ReadBuffer = class {
@@ -21042,7 +21042,7 @@ function serializeMessage(message) {
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 var StdioServerTransport = class {
-  constructor(_stdin = process.stdin, _stdout = process.stdout) {
+  constructor(_stdin = process2.stdin, _stdout = process2.stdout) {
     this._stdin = _stdin;
     this._stdout = _stdout;
     this._readBuffer = new ReadBuffer();
@@ -21181,6 +21181,10 @@ async function refreshSession(session) {
   const updated = parseSetCookie(setCookies, session);
   saveSession(updated);
   return updated;
+}
+async function keepalive() {
+  const updated = await refreshSession(requireSession());
+  return { tpSeExpiresAt: updated.tpSeExpiresAt, tpTkExpiresAt: updated.tpTkExpiresAt };
 }
 async function request(method, path, opts = {}, isRetry = false) {
   let session = requireSession();
@@ -21408,8 +21412,19 @@ var LoginRequiredError = class extends Error {
     this.name = "LoginRequiredError";
   }
 };
+var COOKIE_WAIT_MS = 6e4;
+var COOKIE_POLL_MS = 5e3;
+async function waitForTripleCookies() {
+  const deadline = Date.now() + COOKIE_WAIT_MS;
+  for (; ; ) {
+    const cookies = extractTripleCookies(REQUIRED_COOKIES);
+    if (REQUIRED_COOKIES.every((n) => cookies[n]) || Date.now() >= deadline)
+      return cookies;
+    await new Promise((r) => setTimeout(r, COOKIE_POLL_MS));
+  }
+}
 async function login() {
-  const cookies = extractTripleCookies(REQUIRED_COOKIES);
+  const cookies = await waitForTripleCookies();
   const tpSe = cookies["TP_SE"];
   const tpTk = cookies["TP_TK"];
   const deviceId = cookies["x-triple-web-device-id"];
@@ -21440,6 +21455,11 @@ async function login() {
 }
 
 // dist/index.js
+if (process.argv.includes("--keepalive")) {
+  const { tpTkExpiresAt } = await keepalive();
+  console.log(`\uC138\uC158 \uAC31\uC2E0 \uC644\uB8CC \u2014 TP_TK \uB9CC\uB8CC: ${new Date(tpTkExpiresAt * 1e3).toLocaleString("ko-KR")}`);
+  process.exit(0);
+}
 var server = new McpServer({ name: "triple-mcp", version: "0.1.0" });
 function ok(data) {
   return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };

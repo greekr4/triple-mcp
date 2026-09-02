@@ -1,4 +1,4 @@
-import { extractTripleCookies } from "./chromeCookies.js";
+import { extractTripleCookies, type ExtractedCookie } from "./chromeCookies.js";
 import { saveSession } from "./session.js";
 
 const REQUIRED_COOKIES = ["TP_SE", "TP_TK", "x-triple-web-device-id"];
@@ -12,8 +12,22 @@ export class LoginRequiredError extends Error {
 
 // 사용자가 자기 크롬에서 직접 triple.guide에 로그인해 둔 상태를 전제로,
 // 크롬 쿠키를 복호화해 세션으로 저장한다 (Playwright 브라우저를 따로 띄우지 않음).
+// 크롬은 로그인 직후 쿠키를 바로 디스크에 쓰지 않고 수십 초 뒤에 몰아서 쓴다.
+// 사용자가 "로그인했어" 직후 login을 호출하면 DB에 아직 없을 수 있어서, 최대 60초 동안 5초 간격으로 다시 읽는다.
+const COOKIE_WAIT_MS = 60_000;
+const COOKIE_POLL_MS = 5_000;
+
+async function waitForTripleCookies(): Promise<Record<string, ExtractedCookie>> {
+  const deadline = Date.now() + COOKIE_WAIT_MS;
+  for (;;) {
+    const cookies = extractTripleCookies(REQUIRED_COOKIES);
+    if (REQUIRED_COOKIES.every((n) => cookies[n]) || Date.now() >= deadline) return cookies;
+    await new Promise((r) => setTimeout(r, COOKIE_POLL_MS));
+  }
+}
+
 export async function login(): Promise<{ uid: string }> {
-  const cookies = extractTripleCookies(REQUIRED_COOKIES);
+  const cookies = await waitForTripleCookies();
   const tpSe = cookies["TP_SE"];
   const tpTk = cookies["TP_TK"];
   const deviceId = cookies["x-triple-web-device-id"];

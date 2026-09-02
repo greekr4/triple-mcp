@@ -75,6 +75,12 @@ async function refreshSession(session: Session): Promise<Session> {
   return updated;
 }
 
+// 서버를 띄우지 않고 세션만 갱신한다 (`triple-mcp --keepalive`). TP_TK 10일 슬라이딩 만료를 막는 용도.
+export async function keepalive(): Promise<{ tpSeExpiresAt: number; tpTkExpiresAt: number }> {
+  const updated = await refreshSession(requireSession());
+  return { tpSeExpiresAt: updated.tpSeExpiresAt, tpTkExpiresAt: updated.tpTkExpiresAt };
+}
+
 async function request<T>(
   method: string,
   path: string,

@@ -58,3 +58,32 @@ codex mcp add triple-mcp -- npx -y github:greekr4/triple-mcp
 
 - **macOS 전용** — 크롬 쿠키 복호화가 macOS Keychain 기반이다.
 - 세션(`TP_SE`)은 30분마다 만료되지만, 요청 시 `TP_TK`로 자동 갱신된다. `TP_TK`는 갱신할 때마다 10일씩 연장되므로, 최소 10일에 한 번은 써야 세션이 유지된다. 10일 이상 방치하면 크롬에서 재로그인 후 `login`을 다시 실행해야 한다.
+- 크롬은 로그인 직후 쿠키를 바로 디스크에 쓰지 않는다. `login` 툴은 최대 60초 동안 기다렸다가 읽으므로, 로그인 직후 호출해도 된다.
+
+## 세션 유지 (선택)
+
+10일 미사용 만료를 막으려면 `--keepalive`로 세션만 갱신할 수 있다 (서버를 띄우지 않고 종료).
+
+```bash
+node server.mjs --keepalive
+```
+
+launchd로 하루 한 번 돌리려면 `~/Library/LaunchAgents/com.triple-mcp.keepalive.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.triple-mcp.keepalive</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/local/bin/node</string>
+    <string>/절대/경로/triple-mcp/server.mjs</string>
+    <string>--keepalive</string>
+  </array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+</dict></plist>
+```
+
+```bash
+launchctl load ~/Library/LaunchAgents/com.triple-mcp.keepalive.plist
+```
